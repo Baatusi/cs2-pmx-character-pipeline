@@ -1,0 +1,70 @@
+{
+  "content_root": "../work/content/csgo_custom",
+  "game_root": "../work/game/csgo_custom",
+  "ref_json": "../work/cs2_ref_data.json",
+  "characters": [
+    {
+      "id": "custom_ct_example",
+      "team": "CT",
+      "display_name": "Example Character (CT)",
+      "pmx": "../source_pmx/ExampleCharacter/model.pmx",
+      "target_head_z_in": 67.80,
+      "drop_materials": [
+        "髮+",
+        "目影"
+      ],
+      "alpha_test_materials": [
+        "眉睫",
+        "目光"
+      ],
+      "translucent_materials": [],
+      "single_sided_materials": [],
+      "normal_offset_materials": {},
+      "glossy_materials": [
+        "髮",
+        "鞋"
+      ],
+      "silky_skin_materials": [],
+      "alpha_composite_skin_materials": {},
+      "collar_materials": [
+        "体"
+      ],
+      "exclude_fp_materials": [],
+      "exclude_fp_bone_prefixes": [],
+      "exclude_gloved_materials": [],
+      "exclude_gloved_bone_prefixes": [],
+      "exclude_gloved_wrist_regions": [],
+      "trim_wrist_materials": {},
+      "reparent_cape_bones": [],
+      "cape_bone_prefixes": [],
+      "cape_drape_materials": [],
+      "drape_coat_chains": [],
+      "drop_island_rules": [],
+      "fill_scalp_cavities": null,
+      "bridge_forearm_gap": null,
+      "curl_tail_chain": null,
+      "ue4_normal_rules": [],
+      "slim_mid_arm_max_r": 1.46,
+      "max_wrist_cuff_r": 1.16,
+      "shoulder_tuck_y": -0.35,
+      "shoulder_tuck_z": -0.55,
+      "elbow_inward_n": -0.85,
+      "wrist_cut": {
+        "tp_cut_s": 0.935,
+        "fp_cut_s": 0.915,
+        "max_r": 1.26,
+        "excluded_cuff_pmx_mats": []
+      },
+      "leg_rig": {
+        "crotch_z": 42.40,
+        "target_crotch_z": 39.45,
+        "z_high": 56.0,
+        "reanchor_ankle": true
+      },
+      "jiggle": {
+        "enable_hair": true,
+        "enable_tail": false
+      }
+    }
+  ]
+}

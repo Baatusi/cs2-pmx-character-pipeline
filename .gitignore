@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# User local models, generated reference data, and build outputs
+work/
+output/
+content/
+game/
+source_pmx/
+cs2_ref_data.json
+*.pmx
+*.pmd
+*.fbx
+*.tga
+*.vmdl
+*.vmdl_c
+*.vmat
+*.vmat_c
+*.vtex_c
+*.vpk
+*.png
+*.jpg
