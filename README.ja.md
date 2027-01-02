@@ -4,49 +4,55 @@
 
 [English](./README.md) | [简体中文](./README.zh-CN.md) | [日本語](./README.ja.md)
 
-**Counter-Strike 2（Source 2 / AnimGraph2 / ModelDoc36）へ `.pmx` アニメキャラクターモデルをネイティブ導入するための技術仕様ハンドブック＆Blender 4.2 LTS 自動化ツールチェーン。**
+**`.pmx` のアニメキャラクターを Counter-Strike 2 へネイティブに取り込むための技術ハンドブックと、Blender 4.2 LTS による自動化ツールチェーン――Source 2、AnimGraph2、ModelDoc36 対応。**
 
-> **BYOM（Bring Your Own Model）・ゲームアセット非同梱**：本リポジトリにはソース公開の自動化スクリプト、設定テンプレート、単体テスト、技術ドキュメントのみが含まれます。Valve 製バイナリ、CS2 抽出データ、第三者の著作権キャラクターモデル／テクスチャは一切含まれていません。リファレンス骨格データは手順 1 でご自身のローカル CS2 から抽出します。
+> **モデルは各自でご用意ください。ゲームアセットは一切含みません。** このリポジトリにあるのは、自動化スクリプト、設定テンプレート、単体テスト、技術ドキュメントだけです。Valve のバイナリも、CS2 から抽出したアセットも、第三者のモデルやテクスチャも含まれていません。スケルトンの基準データは、ステップ 1 でお手元の CS2 から抽出します。
 
 ---
 
-## 何ができるツールか？
+## なぜこのツールが必要なのか
 
-MMD／アニメ調の `.pmx` モデルをそのまま CS2（Source 2・`AnimGraph2`・`ModelDoc36`・94 ボーン `worldmodel.vnmskel`）へ変換すると、高い帽子で身長全体が縮む、180° インスペクトで手首がキャンディラップ状にねじ切れる、公式グローブ装着時に元の太い前腕が貫通する、62° ワイドスクワットで股関節がくびれる、一人称の足元が透過して消える、といった問題が多発します。
+普通に FBX へ変換すれば、`.pmx` モデルを CS2 に入れること自体はできます。けれど、それを*破綻させずに動かす*となると話は別です。Source 2 のキャラクター基盤――`AnimGraph2`、`ModelDoc36`、そして 94 ボーンの `worldmodel.vnmskel`――は、手を抜いたところを容赦なく露わにします。
 
-**CS2 PMX Character Pipeline** は、これらの解決策を **全 12 章の技術ハンドブック＋設定ファイル駆動の自動化パイプライン** として統合し、お手元の `.pmx` モデルをコンパイル＆検証済みの Source 2 アセットへ一気通貫で変換します。
+- 背の高い帽子のせいで、体全体が縮んでしまう
+- ナイフを 180° インスペクトすると、手首がキャンディの包み紙のようにねじれる
+- 公式グローブが突き抜けるか、たくましい男性の前腕がのぞく
+- 深くしゃがむと、股関節が砂時計のようにくびれる
+- 半透明マテリアルのせいで、一人称視点で自分の脚が消える
 
-1. **94/94 フルボーン厳密バインド**：解剖学的 `頭` ボーン高さ（`67.80 in`）で身長を補正し（高い帽子の影響を排除）、肩関節を固定したまま肘・手首を `< 0.003 in` 精度で一致。`wpnPivot`・指 38 ボーン・Valve 標準 8 組の `AnimConstraintTiltTwist` を完全保持します。
-2. **公式 9 種の CS2 グローブ完全互換**：4 種の `first_or_third_person` BodyGroup を自動分割し、`bmesh.utils.edge_split` で 3P/1P 袖口を精密カット。公式 `glove_*.vmdl_c` を一切改変せず、12 枚の透過 `bare_arm_*.vmat` 上書きだけで元の男性腕を非表示にします。
-3. **極限モーション破綻防止**：定勾配の純線形脚部同軸アライメント＋ピボット基準の滑らかな外股スキニング（20° ロードアウト歩幅と 62° ワイドスクワットを両立）＋ `arm_lower_TWIST / TWIST1` 前腕ロール分散（180° 手首インスペクトのねじれ防止）。
-4. **5 段階 PBR マテリアル＆ネイティブ揺れもの物理**：同一シグネチャのスロット自動統合で Draw Call を 35%–45% 削減、`csgo_character.vfx`／`csgo_complex.vfx` の厳密な使い分け、UE4 パック法線／メタルマップ展開に対応。任意で Source 2 ネイティブの `FeModel` / `JiggleBone`（ロングヘア・尻尾アクセサリ）と 5 本の `ClothShapeCapsule` コライダーを付与できます。
-5. **オフライン 5 ポーズ視覚 QA＋バイナリ検証＋階層 VPK パック**：コンパイル前にテクスチャ付きで 5 種の高負荷ポーズ（一人称足元視点含む）を自動レンダリングし、コンパイル後は `resourceinfo.exe` でバイナリ検証してクライアント／サーバー階層 VPK v2 へ出力します（サーバー側容量を 80%–88% 削減）。
+このパイプラインは、素の `.pmx` ファイルを、コンパイル・検証・VPK パッキングまで済んだ Source 2 アセットへと一気に仕上げ、その途中でこれらの問題をひとつずつ片付けていきます。
+
+1. **ぴたりと合う 94/94 スケルトン。** 身長はバウンディングボックスではなく、解剖学的な `head` ボーン（`67.80 in`）で合わせるため、帽子や髪型で体が縮むことはありません。肩は固定して脇の裂けを防ぎ、肘と手首は誤差 `0.003 in` 未満に収めます。`wpnPivot`、38 本の指ボーン、8 つの `AnimConstraintTiltTwist` コンストレイントを含め、94 本すべてのボーンを保持します。
+2. **公式グローブとの共存。** メッシュを 4 つのネイティブ `first_or_third_person` BodyGroup に分割し、CS2 の前腕軸に沿って `bmesh.utils.edge_split` で袖口を正確にカット。元の腕は不可視の `bare_arm_*.vmat` で隠します――Valve の `glove_*.vmdl_c` には一切手を加えません。
+3. **極端なポーズにも耐える変形。** 脚は一定勾配の線形ワープで同軸に揃え、股関節はピボット単位でスキニングし、前腕のひねりは Valve の `arm_lower_TWIST` / `TWIST1` の 2 本に分担させます。20° の Loadout ストライド、62° のワイドスクワット、180° のフルインスペクトでも形が崩れません。
+4. **Source 2 にふさわしいマテリアルと物理。** 同一のマテリアルスロットを劣化なく統合して 5 段階の PBR にまとめ、適切なシェーダー（`csgo_character.vfx` または `csgo_complex.vfx`）に振り分けます。UE4 形式でパックされた法線／メタルマップのデコードにも対応。髪や尻尾、リボンには、オプションでネイティブの `FeModel` / `JiggleBone` ソフトボディ物理を付けられ、体に沿った 5 本の `ClothShapeCapsule` コライダーがめり込みを防ぎます。
+5. **コンパイル前に目で見て、コンパイル後にもう一度確かめる。** コンパイルの前に、一人称の見下ろし視点を含む、テクスチャ付きの高負荷ポーズ 5 種を Blender でレンダリングします。コンパイル後は `resourceinfo.exe` で `.vmdl_c` バイナリを検証し、出力を「クライアント＋サーバー」用のコア VPK と「クライアント専用」のテクスチャ VPK に分けることで、サーバー側の容量を 80〜88% 削減します。
 
 ---
 
 ## 想定ユーザー
 
-- **CS2 コミュニティサーバー／Workshop 制作者**：手元の `.pmx` キャラクターを設定ファイル駆動で再現性高く Source 2 へ変換したい方。
-- **Source 2 / ModelDoc36 テクニカルアーティスト**：AnimGraph2 スケルトン、TiltTwist 制約、公式グローブ袖口寸法、シェーダー選定、`FeModel` 揺れもの設定の実証済みリファレンスを探している方。
+- **CS2 コミュニティサーバーの運営者やワークショップ制作者**：自分の `.pmx` モデルを Source 2 に取り込む作業を、設定ファイル主導で何度でも再現できるようにしたい方。編集のたびにリギングを手で直す必要はもうありません。
+- **Source 2 / ModelDoc36 のテクニカルアーティスト**：AnimGraph2 のリグ、TiltTwist コンストレイント、グローブの袖口寸法、シェーダーの規則、`FeModel` の揺れ物設定について、検証済みで文書化された具体的な情報を探している方。
 
 ---
 
 ## 動作環境
 
-- **Windows 10 / 11 (x64)**
-- **Blender 4.2 LTS** ＋ **`mmd_tools`** アドオン（従来形式および Blender 4.2 Extensions `bl_ext.*.mmd_tools` の両方に対応）
-- **Python 3.10+**（純 Python ツールは標準ライブラリのみ・追加 `pip` パッケージ不要）
-- ローカルにインストール済みの **Counter-Strike 2**（`pak01_dir.vpk`・`resourceinfo.exe`・`resourcecompiler.exe` を使用）
+- **Windows 10 / 11（x64）**
+- **Blender 4.2 LTS** と **`mmd_tools`** アドオン（従来のアドオン、Blender 4.2 拡張機能 `bl_ext.*.mmd_tools` のどちらでも可）
+- **Python 3.10 以降**――Python のみのツールは標準ライブラリだけで動き、`pip install` は不要です
+- ローカルにインストールされた **Counter-Strike 2**（`pak01_dir.vpk` の読み取りと、`resourceinfo.exe`・`resourcecompiler.exe` の利用のため）
 
 ---
 
-## クイックスタート（5 ステップ）
+## 5 ステップで始める
 
-以下のコマンドはすべて **リポジトリルート** から実行してください。JSON 設定ファイル（例：`configs/my_character.json`）内の相対パスは **その設定ファイルのディレクトリ基準** で解決されます（そのため `configs/character.example.json` では `../work/...` を指定しています）。
+コマンドはすべて**リポジトリのルート**で実行してください。設定ファイル内の相対パスは、そのファイル自身があるディレクトリを基準に解決されます――`configs/character.example.json` が `../work/...` を指しているのはそのためです。
 
-### ステップ 1：ローカル CS2 から 94 ボーン基準 JSON を抽出（初回のみ）
+### ステップ 1 · CS2 のスケルトン基準を抽出する（初回のみ）
 
-ローカルの `pak01_dir.vpk` から公式基準モデル `ctm_sas` の 94 ボーン・17 アタッチメント・19 ヒットボックス・15 ラグドール剛体・14 ジョイントを抽出します。
+公式 `ctm_sas` のスケルトン、アタッチメント、ヒットボックス、ラグドール物理を、お手元の CS2 から直接読み取ります：
 
 ```powershell
 python tools/extract_cs2_skeleton_ref.py `
@@ -54,35 +60,36 @@ python tools/extract_cs2_skeleton_ref.py `
     --out ./work/cs2_ref_data.json
 ```
 
-### ステップ 2：キャラクター設定ファイルを作成
+### ステップ 2 · キャラクターを記述する
 
-テンプレートをコピーし、`"pmx"` にお手元の `.pmx` ファイルを指定します。
+テンプレートをコピーし、`"pmx"` を自分のモデルに向けます：
 
 ```powershell
 Copy-Item configs/character.example.json configs/my_character.json
 ```
 
-必要に応じて `id`・`team`・`pmx`・`drop_materials`・`alpha_test_materials`・`translucent_materials`・`leg_rig.crotch_z`・`jiggle` 等を調整します。
+続いて `configs/my_character.json` を編集します：`id`、`team`、`pmx`、必要に応じて `drop_materials`、`alpha_test_materials`、`translucent_materials`、`leg_rig.crotch_z`、`jiggle` など。
 
-### ステップ 3：4 段階 Blender 自動変換パイプラインを実行
+### ステップ 3 · Blender パイプラインを実行する
 
 ```powershell
-# 3.1 コア変換：ポーズ合わせ、94 ボーンバインド、4 BodyGroup FBX、5 段階 PBR .vmat/.tga、.vmdl 生成
+# 3.1 コア変換：ポーズ合わせ、94 ボーンのスキニング、4 つの BodyGroup FBX、5 段階 PBR .vmat/.tga、.vmdl
 blender -b --factory-startup --python tools/build_cs2_character.py -- --config configs/my_character.json
 
-# 3.2 3P/1P 袖口の精密 bmesh edge_split 接続
+# 3.2 bmesh edge_split による手首とグローブ袖口の精密な接合（3P・1P）
 blender -b --factory-startup --python tools/refine_wrist_cuffs.py -- --config configs/my_character.json
 
-# 3.3 純線形脚部同軸アライメント、外股ピボットスキニング、180° 前腕 TiltTwist ウェイト配分
+# 3.3 線形同軸の脚、ピボット単位の股関節スキニング、180° 前腕 TiltTwist ウェイト
 blender -b --factory-startup --python tools/refine_hip_and_wrist_weights.py -- --config configs/my_character.json
 
-# 3.4（任意）Source 2 ネイティブ FeModel 髪・尻尾アクセサリ JiggleBone＋5 本のカプセルコライダー追加
+# 3.4（任意）Source 2 ネイティブの FeModel 髪／アクセサリ JiggleBone と 5 本の ClothShapeCapsule
 blender -b --factory-startup --python tools/add_hair_accessory_jiggle.py -- --config configs/my_character.json
 ```
 
-> ヒント：すべての Blender スクリプトは `--only <id1,id2>` に対応しており、特定モデルだけ素早く再出力できます。
+> [!TIP]
+> どの Blender スクリプトも `--only <id1,id2>` を受け付けます。特定のキャラクターだけを、ほかを作り直さずに素早く試せます。
 
-### ステップ 4：コンパイル前のオフライン 5 ポーズ視覚 QA
+### ステップ 4 · コンパイルの前に、まず目で見る
 
 ```powershell
 blender -b --factory-startup --python tools/qa_four_pose_render.py -- `
@@ -90,42 +97,43 @@ blender -b --factory-startup --python tools/qa_four_pose_render.py -- `
     --out-dir ./work/qa_renders
 ```
 
-[docs/FOUR_POSE_QA_CHECKLIST.md](./docs/FOUR_POSE_QA_CHECKLIST.md) を参照しつつ、`./work/qa_renders/<id>/` に出力される 5 枚のテクスチャ付きレンダリング画像を確認します：
-- `01_loadout_stride.png`（20° ロードアウト歩幅＋上腕 TiltTwist 逆回転）
-- `02_wide_squat_62.png`（62° ワイドディープスクワット）
-- `03_wrist_inspect_180.png`（180° 手首インスペクト軸回転）
-- `04_backlit_profile.png`（逆光サイドシルエット＋50° 水平首振り）
-- `05_firstperson_lookdown.png`（一人称アイレベル足元確認）
+`./work/qa_renders/<id>/` の画像を [docs/FOUR_POSE_QA_CHECKLIST.md](./docs/FOUR_POSE_QA_CHECKLIST.md) と照らし合わせます：
 
-### ステップ 5：Source 2 コンパイル、バイナリ検証＆階層 VPK パッキング
+- `01_loadout_stride.png`――20° ストライド、肩の TiltTwist
+- `02_wide_squat_62.png`――62° ワイドスクワット
+- `03_wrist_inspect_180.png`――手首の 180° 軸回転インスペクト
+- `04_backlit_profile.png`――逆光での脚のシルエット、頭部 50° 回転
+- `05_firstperson_lookdown.png`――一人称の見下ろし、脚がしっかり見えること
 
-CS2 の `resourcecompiler.exe` で `./work/content/csgo_custom` を `./work/game/csgo_custom` へコンパイルした後、自動検証と VPK パックを実行します。
+### ステップ 5 · コンパイル、検証、パッキング
+
+CS2 の `resourcecompiler.exe` で、`./work/content/csgo_custom` にある `.vmat` と `.vmdl` のソースを `./work/game/csgo_custom` へコンパイルしたら、検証とパッキングを行います：
 
 ```powershell
-# 94 ボーン、8 TiltTwist、4 BodyGroup、373 kg ラグドール、FeModel、孤立 .vtex_c ゼロを自動検証
+# 94 本のコアボーン、8 つの TiltTwist、4 つの BodyGroup、373 kg のラグドール、FeModel、孤立 .vtex_c ゼロを検証
 python tools/verify_vmdl.py `
     --config configs/my_character.json `
     --cs2-game-dir "C:\Program Files (x86)\Steam\steamapps\common\Counter-Strike Global Offensive\game" `
     --check-orphan-vtex
 
-# クライアント／サーバー階層 VPK v2 パッキング（CRC32 + 3x MD5 検証付き）
+# クライアント／サーバー階層の VPK v2 にパッキング（CRC32 + 3 重 MD5 検証付き）
 python tools/vpk_pack.py --game-dir ./work/game/csgo_custom --out-dir ./output/vpks
 ```
 
 ---
 
-## パイプライン構成図
+## パイプラインの全体像
 
 ```mermaid
 flowchart LR
-    Ref["ローカル CS2\npak01_dir.vpk"] -->|"1. extract_cs2_skeleton_ref.py"| Json["cs2_ref_data.json\n(94 ボーン · 19 Hitbox · 15 剛体)"]
-    PMX["ユーザー PMX モデル\n+ character.json"] -->|"2. build_cs2_character.py"| Raw["4 BodyGroup FBX\n+ .vmdl + 5 段階 PBR .vmat"]
+    Ref["ローカルの CS2\npak01_dir.vpk"] -->|"1. extract_cs2_skeleton_ref.py"| Json["cs2_ref_data.json\n(94 ボーン · 19 ヒットボックス · 15 物理)"]
+    PMX["あなたの PMX モデル\n+ character.json"] -->|"2. build_cs2_character.py"| Raw["4 つの BodyGroup FBX\n+ .vmdl + 5 段階 PBR .vmat"]
     Json --> Raw
-    Raw -->|"3. refine_wrist_cuffs.py"| Cuff["精密 edge_split\n3P/1P グローブ袖口"]
-    Cuff -->|"4. refine_hip_and_wrist_weights.py"| Rig["純線形脚 · 外股ピボット\n前腕 TiltTwist"]
-    Rig -->|"5. add_hair_accessory_jiggle.py (任意)"| Phys["ネイティブ FeModel\n髪/尻尾 + 5 カプセル"]
-    Phys -->|"6. qa_four_pose_render.py"| QA["5 ポーズ\nテクスチャ付き視覚 QA"]
-    Phys -->|"7. resourcecompiler.exe\n+ verify_vmdl.py + vpk_pack.py"| VPK["custom_core.vpk (双方)\ncustom_textures.vpk (クライアント専用)"]
+    Raw -->|"3. refine_wrist_cuffs.py"| Cuff["edge_split による精密カット\n3P/1P グローブ袖口"]
+    Cuff -->|"4. refine_hip_and_wrist_weights.py"| Rig["線形の脚 · ピボット股関節\n前腕 TiltTwist"]
+    Rig -->|"5. add_hair_accessory_jiggle.py（任意）"| Phys["ネイティブ FeModel\n髪／尻尾 + 5 本のカプセル"]
+    Phys -->|"6. qa_four_pose_render.py"| QA["テクスチャ付き 5 ポーズ\n視覚 QA 画像"]
+    Phys -->|"7. resourcecompiler.exe\n+ verify_vmdl.py + vpk_pack.py"| VPK["custom_core.vpk（クライアント+サーバー）\ncustom_textures.vpk（クライアント）"]
 ```
 
 ---
@@ -134,25 +142,25 @@ flowchart LR
 
 | パス | 内容 |
 | --- | --- |
-| `docs/PMX_TO_CS2_HANDBOOK.md` | 全 12 章の技術仕様ハンドブック（座標系、ボーン分類、グローブ袖口、線形脚・外股数式、シェーダー、FeModel、QA） |
-| `docs/FOUR_POSE_QA_CHECKLIST.md` | オフライン視覚 QA の合否基準とトラブルシューティング表 |
-| `configs/character.example.json` | 全設定項目を網羅したキャラクター設定テンプレート |
-| `tools/extract_cs2_skeleton_ref.py` | ローカル CS2 から 94 ボーン骨格・アタッチメント・ヒットボックス・物理情報を抽出 |
-| `tools/bone_classifier.py` | 日／中／英／VRM／UE4 対応ボーン分類器＆定勾配純線形脚部アライメント関数 |
-| `tools/build_cs2_character.py` | コア Blender 4.2 PMX → ModelDoc36 変換ツール（リギング、BodyGroup、5 段階 PBR、UE4 法線展開、男腕非表示） |
-| `tools/refine_wrist_cuffs.py` | 3P/1P `bmesh.utils.edge_split` 袖口精密接続ツール（`jiggle_*` ボーン保持対応） |
-| `tools/refine_hip_and_wrist_weights.py` | 冪等な純線形脚部同軸アライメント、外股ピボットスキニング、180° 前腕 `TiltTwist` 配分 |
-| `tools/add_hair_accessory_jiggle.py` | Source 2 ネイティブ `FeModel` / `JiggleBone` 揺れもの＋5 本の `ClothShapeCapsule` コライダー |
-| `tools/qa_four_pose_render.py` | `.vmat` テクスチャ＆デフォルト手部自動合成対応の 5 ポーズ EEVEE Next 視覚 QA レンダラー |
-| `tools/verify_vmdl.py` | コンパイル済み `.vmdl_c` の自動バイナリ検証＆孤立 `.vtex_c` 検出ツール |
-| `tools/vpk_pack.py` | 決定論的単一ファイル VPK v2 パッカー／検証器（クライアント・サーバー階層分割対応） |
-| `tests/test_pure_python_tools.py` | Blender 不要の純 Python モジュール単体テスト |
+| `docs/PMX_TO_CS2_HANDBOOK.md` | 全 12 章の技術ハンドブック：座標系、ボーン、グローブ、股関節と脚の数学、シェーダー、FeModel 物理、QA |
+| `docs/FOUR_POSE_QA_CHECKLIST.md` | オフラインレンダリングのレッドライン合格基準とトラブルシューティング表 |
+| `configs/character.example.json` | 全フィールドを網羅したキャラクター設定テンプレート |
+| `tools/extract_cs2_skeleton_ref.py` | ローカルの CS2 から 94 ボーンのスケルトン、アタッチメント、ヒットボックス、ラグドール物理を抽出 |
+| `tools/bone_classifier.py` | 多言語（日 / 中 / 英 / VRM / UE4）ボーン分類器と、一定勾配の脚ワープの数式 |
+| `tools/build_cs2_character.py` | 中核となる Blender 4.2 PMX → ModelDoc36 変換器：リギング、BodyGroup、5 段階 PBR、UE4 法線デコード、素肌の腕の非表示 |
+| `tools/refine_wrist_cuffs.py` | `bmesh.utils.edge_split` による 3P・1P の手首とグローブ袖口の精密接合（`jiggle_*` ボーンは保持） |
+| `tools/refine_hip_and_wrist_weights.py` | 冪等な脚の同軸アライメント、ピボット単位の外股スキニング、180° 前腕 `TiltTwist` ウェイト |
+| `tools/add_hair_accessory_jiggle.py` | Source 2 ネイティブの `FeModel` / `JiggleBone` ソフトボディと 5 本の `ClothShapeCapsule` コライダー |
+| `tools/qa_four_pose_render.py` | テクスチャ付き 5 ポーズの EEVEE Next QA レンダラー（グローブを着けた手と一人称見下ろしを含む） |
+| `tools/verify_vmdl.py` | `.vmdl_c` バイナリの自動検証と孤立 `.vtex_c` のスキャン |
+| `tools/vpk_pack.py` | 決定的な単一ファイル VPK v2 パッカー兼検証ツール（クライアント／サーバー階層化対応） |
+| `tests/test_pure_python_tools.py` | Blender 不要の単体テスト：ボーン分類、VPK の往復変換、KV3 解析、設定の検証 |
 
 ---
 
-## 単体テストの実行
+## テストの実行
 
-Blender や CS2 を起動せずに純 Python モジュール全体をテストできます：
+Python だけで書かれたモジュールは、Blender も CS2 も起動せずにオフラインでテストできます：
 
 ```powershell
 python -B tests/test_pure_python_tools.py
@@ -162,6 +170,6 @@ python -B tests/test_pure_python_tools.py
 
 ## ライセンス
 
-[MIT + No Capture License (MITNC-1.1)](./LICENSE)（`SPDX-License-Identifier: LicenseRef-MITNC-1.1`・Source-Available ライセンス、公式原文：[the-shop/mitnc `v1.1`](https://github.com/the-shop/mitnc/blob/v1.1/LICENSE)）の下で公開されています。
+[MIT + No Capture License (MITNC-1.1)](./LICENSE)（`SPDX-License-Identifier: LicenseRef-MITNC-1.1`）のもとで公開されている、ソースアベイラブルライセンスです。原文：[the-shop/mitnc `v1.1`](https://github.com/the-shop/mitnc/blob/v1.1/LICENSE)。
 
-第 2 条に定める Excluded Party（除外対象主体）以外のすべての個人・団体・企業に対し、商用利用・改変・フォーク・再配布を含む MIT 同等の権利が無償で許諾されます。
+ライセンス第 2 条に定める「除外当事者」（Excluded Parties）を除き、誰もが MIT と同等の権利――商用利用、改変、フォーク、再配布――を無償で得られます。
